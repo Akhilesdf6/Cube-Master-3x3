@@ -20,6 +20,7 @@ import cs.min2phase.Tools;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 public class MainActivity extends Activity {
     // Facelet order required by min2phase: U, R, F, D, L, B.
@@ -223,10 +224,26 @@ public class MainActivity extends Activity {
         else stepText.setText("Move "+(moveIndex+1)+" of "+moves.size()+"\n"+moves.get(moveIndex));
     }
 
+    private String createScramble() {
+        String[] faces = {"U","D","L","R","F","B"};
+        String[] suffix = {"","'","2"};
+        Random random = new Random();
+        StringBuilder out = new StringBuilder();
+        String previous = "";
+        for (int i=0;i<25;i++) {
+            String next;
+            do { next=faces[random.nextInt(faces.length)]; } while(next.equals(previous));
+            if (i>0) out.append(' ');
+            out.append(next).append(suffix[random.nextInt(suffix.length)]);
+            previous=next;
+        }
+        return out.toString();
+    }
+
     private void makeScramble() {
         new Thread(()->{
             try {
-                String scramble=Tools.randomScramble();
+                String scramble=createScramble();
                 String facelets=Tools.fromScramble(scramble);
                 runOnUiThread(()->{
                     try {
