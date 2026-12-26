@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.content.Intent;
 import android.provider.MediaStore;
 import android.animation.ObjectAnimator;
