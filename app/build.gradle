@@ -10,7 +10,12 @@ android {
         applicationId 'com.akhil.cubemaster'
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
+}
+
+dependencies {
+    // WCA TNoodle's packaged implementation of Chen Shuang's min2phase solver.
+    implementation 'org.worldcubeassociation.tnoodle:scrambler-min2phase:0.20.0'
 }
