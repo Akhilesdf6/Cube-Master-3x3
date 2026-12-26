@@ -3,6 +3,10 @@ package com.akhil.cubemaster;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.content.Intent;
+import android.provider.MediaStore;
+import android.animation.ObjectAnimator;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -39,6 +43,8 @@ public class MainActivity extends Activity {
     private List<String> moves = new ArrayList<>();
     private int moveIndex = 0;
     private boolean solving = false;
+    private static final int REQUEST_FACE_PHOTO = 7301;
+    private CubePreview cubePreview;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -103,6 +109,8 @@ public class MainActivity extends Activity {
         base("Tap a colour, then tap the squares to paint each face");
         faceTitle=label(FACE_NAMES[face],21); faceTitle.setTypeface(null,Typeface.BOLD);
         root.addView(faceTitle);
+        cubePreview = new CubePreview();
+        root.addView(cubePreview, new LinearLayout.LayoutParams(dp(280), dp(190)));
         grid=new LinearLayout(this); grid.setOrientation(LinearLayout.VERTICAL);
         renderGrid(); root.addView(grid);
         colorTitle=label("Selected: "+COLOR_NAMES[selectedColor],14);
@@ -121,6 +129,8 @@ public class MainActivity extends Activity {
         nav.addView(button("← PREVIOUS",()->changeFace(-1)));
         nav.addView(button("NEXT →",()->changeFace(1)));
         root.addView(nav);
+        root.addView(button("SCAN FACE WITH CAMERA",this::scanFace));
+        root.addView(button("ROTATE 3D CUBE",this::animateCube));
         root.addView(button("SOLVE THIS CUBE",this::solveCube));
         root.addView(button("RANDOM SCRAMBLE",this::makeScramble));
         root.addView(button("RESET",()->{resetCube(true);showEditor();}));
@@ -140,7 +150,7 @@ public class MainActivity extends Activity {
                 cell.setOnClickListener(v->{
                     if(index==4) return;
                     stickers[face][index]=selectedColor;
-                    renderGrid();
+                    renderGrid(); if(cubePreview!=null) cubePreview.invalidate();
                 });
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(76),dp(66));
                 p.setMargins(dp(2),dp(2),dp(2),dp(2)); line.addView(cell,p);
@@ -151,7 +161,70 @@ public class MainActivity extends Activity {
 
     private void changeFace(int delta) {
         face=(face+delta+6)%6;
-        faceTitle.setText(FACE_NAMES[face]); renderGrid();
+        faceTitle.setText(FACE_NAMES[face]); renderGrid(); if(cubePreview!=null) cubePreview.invalidate();
+    }
+
+
+    private void scanFace() {
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (intent.resolveActivity(getPackageManager()) != null) startActivityForResult(intent, REQUEST_FACE_PHOTO);
+        else Toast.makeText(this, "No camera app found.", Toast.LENGTH_LONG).show();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_FACE_PHOTO || resultCode != RESULT_OK || data == null || data.getExtras() == null) return;
+        Object value = data.getExtras().get("data");
+        if (!(value instanceof Bitmap)) { Toast.makeText(this, "No photo returned. Try again.", Toast.LENGTH_LONG).show(); return; }
+        Bitmap photo = (Bitmap)value;
+        for (int row=0; row<3; row++) for (int col=0; col<3; col++) {
+            int x=Math.max(0,Math.min(photo.getWidth()-1,(int)(photo.getWidth()*(0.22f+col*0.28f))));
+            int y=Math.max(0,Math.min(photo.getHeight()-1,(int)(photo.getHeight()*(0.22f+row*0.28f))));
+            stickers[face][row*3+col]=classifyColor(photo.getPixel(x,y));
+        }
+        renderGrid();
+        if (cubePreview!=null) cubePreview.invalidate();
+        Toast.makeText(this, "Face scanned. Check the colours and correct any mistakes.", Toast.LENGTH_LONG).show();
+    }
+
+    private int classifyColor(int rgb) {
+        int[][] refs={{245,245,245},{205,35,45},{20,145,65},{245,215,20},{245,115,20},{35,75,190}};
+        double best=Double.MAX_VALUE; int winner=0;
+        for(int i=0;i<refs.length;i++) {
+            double dr=Color.red(rgb)-refs[i][0], dg=Color.green(rgb)-refs[i][1], db=Color.blue(rgb)-refs[i][2];
+            double score=dr*dr+dg*dg+db*db;
+            if(score<best){best=score;winner=i;}
+        }
+        return winner;
+    }
+
+    private void animateCube() {
+        if(cubePreview==null) return;
+        ObjectAnimator animator=ObjectAnimator.ofFloat(cubePreview,"rotationY",0f,360f);
+        animator.setDuration(1100); animator.start();
+    }
+
+    private class CubePreview extends View {
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        CubePreview(){super(MainActivity.this);}
+        private void tile(Canvas c,float[][] pts,int color) {
+            android.graphics.Path path=new android.graphics.Path(); path.moveTo(pts[0][0],pts[0][1]);
+            for(int i=1;i<pts.length;i++) path.lineTo(pts[i][0],pts[i][1]);
+            path.close(); paint.setColor(color); paint.setStyle(android.graphics.Paint.Style.FILL); c.drawPath(path,paint);
+            paint.setColor(Color.DKGRAY); paint.setStyle(android.graphics.Paint.Style.STROKE); paint.setStrokeWidth(2); c.drawPath(path,paint);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas); canvas.save();
+            float scale=Math.min(getWidth()/280f,getHeight()/190f); canvas.scale(scale,scale);
+            float ox=58,oy=35,cell=32,d=16;
+            for(int row=0;row<3;row++) for(int col=0;col<3;col++) {
+                int i=row*3+col; float x=ox+col*cell,y=oy+row*cell;
+                tile(canvas,new float[][]{{x,y},{x+cell,y},{x+cell+d,y-d},{x+d,y-d}},PALETTE[stickers[0][i]]);
+                tile(canvas,new float[][]{{x,y},{x+cell,y},{x+cell,y+cell},{x,y+cell}},PALETTE[stickers[2][i]]);
+                tile(canvas,new float[][]{{x+cell,y},{x+cell+d,y-d},{x+cell+d,y+cell-d},{x+cell,y+cell}},PALETTE[stickers[1][i]]);
+            }
+            canvas.restore();
+        }
     }
 
     private String toFacelets() throws Exception {
